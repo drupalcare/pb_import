@@ -1,6 +1,6 @@
 name: 'PB Import'
 type: module
-description: 'Provides the shared CSV upload form and services used by the PB Import Node and PB Import Paragraph sub-modules.'
+description: 'Provides the shared CSV upload form and services used by the PB Import Node and PB Import Paragraph sub-modules. <a href="https://docs.flashwebcenter.com/pb-import">Documentation</a>, <a href="https://apex.flashwebcenter.com/projects/paragraphs-bundles/pb-import/demo">Live demo</a>'
 core_version_requirement: ^11.3 || ^12
 package: 'Paragraphs Bundles'
 dependencies:
