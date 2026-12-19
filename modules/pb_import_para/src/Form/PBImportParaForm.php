@@ -331,7 +331,7 @@ class PBImportParaForm extends FormBase {
     $all_files = $this->getRequest()->files->get('files', []);
 
     if (!isset($all_files['csv_file']) || !$all_files['csv_file'] instanceof UploadedFile) {
-      $form_state->setErrorByName('csv_file', $this->t('Please upload a valid CSV file.'));
+      $form_state->setErrorByName('csv_file', $this->t('Upload a valid CSV file.'));
       return;
     }
 
@@ -438,7 +438,7 @@ class PBImportParaForm extends FormBase {
     $file = $form_state->getValue('csv_file');
 
     if (!$file instanceof FileInterface) {
-      $this->messenger()->addError($this->t('CSV file is missing. Please re-upload.'));
+      $this->messenger()->addError($this->t('CSV file is missing. Re-upload.'));
       return;
     }
 
@@ -494,7 +494,7 @@ class PBImportParaForm extends FormBase {
     }
     else {
       $this->logger->error('No section paragraphs were created. Cannot create parent paragraph.');
-      $this->messenger()->addError($this->t('No section paragraphs were created. Cannot create parent paragraph. Please check the CSV file and folder name.'));
+      $this->messenger()->addError($this->t('No section paragraphs were created. Cannot create parent paragraph. Check the CSV file and folder name.'));
     }
   }
 

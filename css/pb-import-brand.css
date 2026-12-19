@@ -1,5 +1,5 @@
 /* The PB Import header band: logo, name and purpose, as on the other product
-   settings pages. The rule under it is the PB Import palette colour. */
+   settings pages. The rule under it is the PB Import palette color. */
 .pb-import-band {
   display: flex;
   align-items: center;

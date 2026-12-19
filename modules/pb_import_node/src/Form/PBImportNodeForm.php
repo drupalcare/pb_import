@@ -193,7 +193,7 @@ class PBImportNodeForm extends FormBase {
     $all_files = $this->getRequest()->files->get('files', []);
 
     if (!isset($all_files['csv_file']) || !$all_files['csv_file'] instanceof UploadedFile) {
-      $form_state->setErrorByName('csv_file', $this->t('Please upload a valid CSV file.'));
+      $form_state->setErrorByName('csv_file', $this->t('Upload a valid CSV file.'));
       return;
     }
 
