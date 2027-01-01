@@ -12,6 +12,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Form to register uploaded files in a specified directory.
+ *
+ * @phpstan-consistent-constructor
  */
 class RegisterUploadedFilesForm extends FormBase {
 
@@ -24,8 +26,8 @@ class RegisterUploadedFilesForm extends FormBase {
    *   The utility service.
    */
   public function __construct(
-    private readonly FileRegistrar $fileRegistrar,
-    private readonly Utility $utility,
+    protected FileRegistrar $fileRegistrar,
+    protected Utility $utility,
   ) {}
 
   /**
@@ -47,6 +49,14 @@ class RegisterUploadedFilesForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return array<string, mixed>
+   *   The form.
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#attached']['library'][] = 'pb_import/brand';
@@ -102,6 +112,11 @@ class RegisterUploadedFilesForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     $image_folder_relative_path = trim((string) $form_state->getValue('image_folder_relative_path'));
@@ -123,6 +138,11 @@ class RegisterUploadedFilesForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $image_folder_relative_path = rtrim((string) $form_state->getValue('image_folder_relative_path'), '/');

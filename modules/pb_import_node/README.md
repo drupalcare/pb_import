@@ -32,6 +32,6 @@ without one.
 
 ## Usage
 
-Go to **Content → Paragraphs → PB Import Node**
+Go to **Content → PB Import → Import Nodes**
 (`/admin/content/paragraphs/pb-import-node`), name the content type and
 vocabulary, upload the CSV, and submit.

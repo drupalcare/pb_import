@@ -16,6 +16,7 @@ services:
       - '@file_system'
       - '@logger.channel.pb_import_para'
       - '@pb_import_para.paragraph_creator'
+      - '@pb_import.file_manager'
 
   Drupal\pb_import_para\Hook\PbImportParaHooks:
     arguments:

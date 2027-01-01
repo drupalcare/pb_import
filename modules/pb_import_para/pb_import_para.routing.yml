@@ -4,4 +4,4 @@ pb_import_para.import_para:
     _form: '\Drupal\pb_import_para\Form\PBImportParaForm'
     _title: 'Import Paragraph'
   requirements:
-    _permission: 'administer content'
+    _permission: 'import paragraphs bundles content'

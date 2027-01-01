@@ -11,6 +11,7 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\file\FileInterface;
 use Drupal\file\FileRepositoryInterface;
+use Drupal\pb_import\Form\SkippedRowsTrait;
 // Adjust if your utility class is in a different namespace.
 use Drupal\pb_import\Service\Utility;
 use Psr\Log\LoggerInterface;
@@ -19,8 +20,12 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * Form for importing slideshow/accordion/tabs paragraphs from a CSV file.
+ *
+ * @phpstan-consistent-constructor
  */
 class PBImportParaForm extends FormBase {
+
+  use SkippedRowsTrait;
 
   /**
    * Associative array to store configurable values for each paragraph type.
@@ -88,7 +93,7 @@ class PBImportParaForm extends FormBase {
   /**
    * The CSV processor service.
    *
-   * @var object
+   * @var \Drupal\pb_import_para\Service\CSVProcessorPara
    */
   protected $csvProcessor;
 
@@ -101,6 +106,19 @@ class PBImportParaForm extends FormBase {
 
   /**
    * Constructs a new PBImportParaForm.
+   *
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface $module_handler
+   *   The module handler service.
+   * @param \Drupal\Core\File\FileSystemInterface $file_system
+   *   The file system service.
+   * @param \Drupal\file\FileRepositoryInterface $file_repository
+   *   The file repository service.
+   * @param \Psr\Log\LoggerInterface $logger
+   *   The logger service.
+   * @param \Drupal\pb_import_para\Service\CSVProcessorPara $csv_processor
+   *   The CSV processor service.
+   * @param \Drupal\pb_import\Service\Utility $utility
+   *   The PB import utility service.
    */
   public function __construct(
     ModuleHandlerInterface $module_handler,
@@ -122,7 +140,7 @@ class PBImportParaForm extends FormBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): self {
-    return new self(
+    return new static(
       $container->get('module_handler'),
       $container->get('file_system'),
       $container->get('file.repository'),
@@ -141,6 +159,14 @@ class PBImportParaForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return array<string, mixed>
+   *   The form.
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#attached']['library'][] = 'pb_import/brand';
@@ -275,6 +301,14 @@ class PBImportParaForm extends FormBase {
 
   /**
    * AJAX callback to update the form fields for the selected paragraph type.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return array<string, mixed>
+   *   The container with the fields.
    */
   public function updateFormFields(array &$form, FormStateInterface $form_state): array {
     return $form['form_fields'];
@@ -282,6 +316,11 @@ class PBImportParaForm extends FormBase {
 
   /**
    * Adds hidden config fields based on the selected paragraph type.
+   *
+   * @param array<string, mixed> $form
+   *   The container that gets the fields.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   private function addFormFields(array &$form, FormStateInterface $form_state): void {
     $paragraph_type = $form_state->getValue('paragraph_type');
@@ -325,6 +364,11 @@ class PBImportParaForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     // Get the uploaded file from the request.
@@ -395,16 +439,10 @@ class PBImportParaForm extends FormBase {
         FileExists::Rename
       );
 
-      if ($file instanceof FileInterface) {
-        $this->logger->info('CSV file uploaded successfully: @uri', [
-          '@uri' => $file->getFileUri(),
-        ]);
-        $form_state->setValue('csv_file', $file);
-      }
-      else {
-        $this->logger->error('Failed to create file entity.');
-        $form_state->setErrorByName('csv_file', $this->t('Failed to create file entity.'));
-      }
+      $this->logger->info('CSV file uploaded successfully: @uri', [
+        '@uri' => $file->getFileUri(),
+      ]);
+      $form_state->setValue('csv_file', $file);
     }
     catch (\Exception $e) {
       $this->logger->error('File upload failed: @message', [
@@ -432,6 +470,11 @@ class PBImportParaForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     /** @var \Drupal\file\FileInterface|null $file */
@@ -470,6 +513,8 @@ class PBImportParaForm extends FormBase {
       $image_folder_relative_path,
       $config['section_title_field'],
     );
+
+    $this->showSkippedRows($result['skip_reasons'] ?? []);
 
     if (($result['status'] ?? 'error') === 'error') {
       $this->logger->error('CSV processing failed with error: @message', [

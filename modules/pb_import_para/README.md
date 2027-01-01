@@ -42,6 +42,6 @@ at all.
 
 ## Usage
 
-Go to **Content → Paragraphs → PB Import Paragraph**
+Go to **Content → PB Import → Import Paragraphs**
 (`/admin/content/paragraphs/pb-import-para`), choose the paragraph type,
 upload the CSV, name the image folder, and submit.

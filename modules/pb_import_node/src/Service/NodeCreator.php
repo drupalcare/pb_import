@@ -38,8 +38,8 @@ class NodeCreator {
   /**
    * Creates a node.
    *
-   * @param array $data
-   *   The data for the node.
+   * @param array<string, string> $data
+   *   The CSV row, keyed by column name.
    * @param string $folderName
    *   The folder name for image files.
    * @param string $contentType

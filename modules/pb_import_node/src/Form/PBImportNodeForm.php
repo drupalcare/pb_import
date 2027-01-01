@@ -12,12 +12,17 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\file\FileInterface;
 use Drupal\file\FileRepositoryInterface;
+use Drupal\pb_import\Form\SkippedRowsTrait;
 use Psr\Log\LoggerInterface;
 
 /**
  * Form for importing nodes from a CSV file.
+ *
+ * @phpstan-consistent-constructor
  */
 class PBImportNodeForm extends FormBase {
+
+  use SkippedRowsTrait;
 
   /**
    * The file system service.
@@ -86,7 +91,7 @@ class PBImportNodeForm extends FormBase {
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): self {
-    return new self(
+    return new static(
       $container->get('file_system'),
       $container->get('file.repository'),
       $container->get('logger.channel.pb_import_node'),
@@ -104,6 +109,14 @@ class PBImportNodeForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return array<string, mixed>
+   *   The form.
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#attached']['library'][] = 'pb_import/brand';
@@ -140,7 +153,7 @@ class PBImportNodeForm extends FormBase {
     $form['csv_file'] = [
       '#type' => 'file',
       '#title' => $this->t('CSV File'),
-      '#description' => $this->t('Upload the CSV file. The CSV file must contain the columns: csv_title, csv_image_path, csv_image_alt, csv_image_title, csv_node_tag, and csv_node_body.'),
+      '#description' => $this->t('Upload the CSV file. It must contain exactly these columns: csv_image_url, csv_node_title, csv_image_alt, csv_image_title, csv_node_tag, csv_node_body.'),
       '#required' => TRUE,
     ];
 
@@ -187,6 +200,11 @@ class PBImportNodeForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     // Get the uploaded file from the request.
@@ -257,16 +275,10 @@ class PBImportNodeForm extends FormBase {
         FileExists::Rename
       );
 
-      if ($file instanceof FileInterface) {
-        $this->logger->info('CSV file uploaded successfully: @uri', [
-          '@uri' => $file->getFileUri(),
-        ]);
-        $form_state->setValue('csv_file', $file);
-      }
-      else {
-        $this->logger->error('Failed to create file entity.');
-        $form_state->setErrorByName('csv_file', $this->t('Failed to create file entity.'));
-      }
+      $this->logger->info('CSV file uploaded successfully: @uri', [
+        '@uri' => $file->getFileUri(),
+      ]);
+      $form_state->setValue('csv_file', $file);
     }
     catch (\Exception $e) {
       $this->logger->error('File upload failed: @message', [
@@ -312,6 +324,11 @@ class PBImportNodeForm extends FormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     /** @var \Drupal\file\FileInterface|null $file */
@@ -337,6 +354,8 @@ class PBImportNodeForm extends FormBase {
       $content_type,
       $vocabulary_name
     );
+
+    $this->showSkippedRows($result['skip_reasons'] ?? []);
 
     if (($result['status'] ?? 'error') === 'error') {
       $this->logger->error('CSV processing failed with error: @message', [

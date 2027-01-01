@@ -101,8 +101,9 @@ final class ParagraphsListMovedTest extends KernelTestBase {
    * The save-back-to-list alter left with the list.
    */
   public function testRedirectHookLeftWithTheList(): void {
-    $this->assertFalse(method_exists(PbImportHooks::class, 'formParagraphFormAlter'));
-    $this->assertFalse(method_exists(PbImportHooks::class, 'redirectToList'));
+    $class = new \ReflectionClass(PbImportHooks::class);
+    $this->assertFalse($class->hasMethod('formParagraphFormAlter'));
+    $this->assertFalse($class->hasMethod('redirectToList'));
   }
 
 }

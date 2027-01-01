@@ -1,0 +1,4 @@
+import paragraphs bundles content:
+  title: 'Import Paragraphs Bundles content'
+  description: 'Create paragraphs from a CSV file on the page /admin/content/paragraphs/pb-import-para. The imported text is stored in the Full HTML format.'
+  restrict access: true

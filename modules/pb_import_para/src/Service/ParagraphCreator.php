@@ -34,8 +34,8 @@ class ParagraphCreator {
   /**
    * Creates a paragraph entity.
    *
-   * @param array $data
-   *   The data for the paragraph.
+   * @param array<string, string|list<array{target_id: int|string|null, target_revision_id: int|string|null}>> $data
+   *   The data for the paragraph: text, or references to other paragraphs.
    * @param string $imageFolderRelativePath
    *   The folder name for image files.
    * @param string $paragraphType

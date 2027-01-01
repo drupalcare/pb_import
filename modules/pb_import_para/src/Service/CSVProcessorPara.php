@@ -6,8 +6,12 @@ namespace Drupal\pb_import_para\Service;
 
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
+use Drupal\Core\StringTranslation\PluralTranslatableMarkup;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\file\FileInterface;
 use Drupal\paragraphs\ParagraphInterface;
+use Drupal\pb_import\Service\CsvFile;
+use Drupal\pb_import\Service\FileManager;
 
 /**
  * Service to process CSV files for importing paragraphs.
@@ -35,11 +39,14 @@ class CSVProcessorPara {
    *   The logger channel.
    * @param \Drupal\pb_import_para\Service\ParagraphCreator $paragraphCreator
    *   The paragraph creator service.
+   * @param \Drupal\pb_import\Service\FileManager $fileManager
+   *   The file manager service.
    */
   public function __construct(
     private readonly FileSystemInterface $fileSystem,
     private readonly LoggerChannelInterface $logger,
     private readonly ParagraphCreator $paragraphCreator,
+    private readonly FileManager $fileManager,
   ) {}
 
   /**
@@ -66,13 +73,14 @@ class CSVProcessorPara {
    * @param string $sectionTitleField
    *   The title field of the section paragraph.
    *
-   * @return array
+   * @return array{status: 'success'|'error', message: string, processed?: int, skipped?: int, skipped_rows?: list<int>, skip_reasons?: array<int, \Stringable>}
    *   The result of the CSV processing with keys:
    *   - status: 'success' or 'error'
    *   - message: Status message
    *   - processed: Number of rows processed
    *   - skipped: Number of rows skipped
    *   - skipped_rows: Array of skipped row numbers
+   *   - skip_reasons: Why each row was skipped, keyed by row number
    */
   public function process(
     FileInterface $file,
@@ -102,6 +110,7 @@ class CSVProcessorPara {
 
     return $this->processRows(
       $parse_result['rows'],
+      $parse_result['skip_reasons'],
       $parentTitle,
       $parentParagraphType,
       $parentEntityReferenceField,
@@ -120,8 +129,9 @@ class CSVProcessorPara {
    * @param string $filePath
    *   The file path.
    *
-   * @return array
-   *   Array with 'status', 'rows', and optionally 'message'.
+   * @return array{status: 'success', rows: array<int, array<string, string>>, skip_reasons: array<int, \Stringable>}|array{status: 'error', message: string, processed?: int, skipped?: int, skipped_rows?: list<int>, skip_reasons?: array<int, \Stringable>}
+   *   Array with 'status', and either 'message' or 'rows' and 'skip_reasons',
+   *   both keyed by row number. The header is row 1.
    */
   private function parseCsv(string $filePath): array {
     $handle = fopen($filePath, 'r');
@@ -129,6 +139,8 @@ class CSVProcessorPara {
     if ($handle === FALSE) {
       return $this->errorResult('Failed to open CSV file at ' . $filePath);
     }
+
+    CsvFile::skipByteOrderMark($handle);
 
     // PHP 8.4 deprecates calling fgetcsv() without $escape, because the default
     // is changing. Passing '' (no escape character) rather than the historic
@@ -155,21 +167,33 @@ class CSVProcessorPara {
     }
 
     $rows = [];
+    $skip_reasons = [];
     $row_number = 1;
 
     while (($data = fgetcsv($handle, 0, ',', '"', '')) !== FALSE) {
       $row_number++;
 
+      // A blank line holds no row, but it keeps its number.
+      if ($data === [NULL]) {
+        continue;
+      }
+
       if (count($data) !== count($header)) {
         $this->logger->warning('Skipping malformed row @row_number', [
           '@row_number' => $row_number,
         ]);
+        $skip_reasons[$row_number] = new PluralTranslatableMarkup(
+          count($data),
+          'it has 1 column instead of @expected.',
+          'it has @count columns instead of @expected.',
+          ['@expected' => count($header)],
+        );
         continue;
       }
 
       // Only trim - do NOT use html_entity_decode (XSS risk).
       $data = array_map('trim', $data);
-      $rows[] = array_combine($header, $data);
+      $rows[$row_number] = array_combine($header, $data);
     }
 
     fclose($handle);
@@ -177,14 +201,17 @@ class CSVProcessorPara {
     return [
       'status' => 'success',
       'rows' => $rows,
+      'skip_reasons' => $skip_reasons,
     ];
   }
 
   /**
    * Processes CSV rows and creates paragraphs.
    *
-   * @param array $rows
-   *   CSV rows.
+   * @param array<int, array<string, string>> $rows
+   *   CSV rows, keyed by row number.
+   * @param array<int, \Stringable> $skipReasons
+   *   Why rows were already left out, keyed by row number.
    * @param string $parentTitle
    *   Parent title.
    * @param string $parentParagraphType
@@ -204,11 +231,12 @@ class CSVProcessorPara {
    * @param string $sectionTitleField
    *   Section title field.
    *
-   * @return array
+   * @return array{status: 'success'|'error', message: string, processed: int, skipped: int, skipped_rows: list<int>, skip_reasons: array<int, \Stringable>}
    *   Processing result.
    */
   private function processRows(
     array $rows,
+    array $skipReasons,
     string $parentTitle,
     string $parentParagraphType,
     string $parentEntityReferenceField,
@@ -220,13 +248,9 @@ class CSVProcessorPara {
     string $sectionTitleField,
   ): array {
     $processed = 0;
-    $skipped = 0;
-    $skipped_rows = [];
     $section_paragraphs = [];
 
-    foreach ($rows as $index => $row) {
-      $row_number = $index + 2;
-
+    foreach ($rows as $row_number => $row) {
       $image_file = $row['csv_image_url'] ?? '';
       $body = $row['csv_target_body'] ?? '';
 
@@ -234,8 +258,16 @@ class CSVProcessorPara {
         $this->logger->warning('Skipping row @row_number: both image and body are empty.', [
           '@row_number' => $row_number,
         ]);
-        $skipped++;
-        $skipped_rows[] = $row_number;
+        $skipReasons[$row_number] = new TranslatableMarkup('both the image and the body are empty.');
+        continue;
+      }
+
+      if ($image_file !== '' && !$this->fileManager->validateFileExtension($image_file)) {
+        $this->logger->warning('Skipping row @row_number: @file is not an accepted image type', [
+          '@row_number' => $row_number,
+          '@file' => $image_file,
+        ]);
+        $skipReasons[$row_number] = new TranslatableMarkup('@file is not a jpg, jpeg, png, gif or webp image.', ['@file' => $image_file]);
         continue;
       }
 
@@ -244,8 +276,7 @@ class CSVProcessorPara {
           '@row_number' => $row_number,
           '@url' => $image_file,
         ]);
-        $skipped++;
-        $skipped_rows[] = $row_number;
+        $skipReasons[$row_number] = new TranslatableMarkup('the image @file was not found in the image folder.', ['@file' => $image_file]);
         continue;
       }
 
@@ -271,17 +302,17 @@ class CSVProcessorPara {
         $this->logger->error('Failed to create section paragraph for row @row_number', [
           '@row_number' => $row_number,
         ]);
-        $skipped++;
-        $skipped_rows[] = $row_number;
+        $skipReasons[$row_number] = new TranslatableMarkup('its paragraph could not be created. See the site log.');
       }
     }
+
+    ksort($skipReasons);
 
     if (empty($section_paragraphs)) {
       return $this->errorResult(
         'No section paragraphs were created. Ensure at least one row has valid image or body content.',
         $processed,
-        $skipped,
-        $skipped_rows
+        $skipReasons
       );
     }
 
@@ -298,8 +329,7 @@ class CSVProcessorPara {
       return $this->errorResult(
         'Failed to create parent paragraph.',
         $processed,
-        $skipped,
-        $skipped_rows
+        $skipReasons
       );
     }
 
@@ -312,15 +342,16 @@ class CSVProcessorPara {
       'status' => 'success',
       'message' => 'CSV processed successfully',
       'processed' => $processed,
-      'skipped' => $skipped,
-      'skipped_rows' => $skipped_rows,
+      'skipped' => count($skipReasons),
+      'skipped_rows' => array_keys($skipReasons),
+      'skip_reasons' => $skipReasons,
     ];
   }
 
   /**
    * Creates a section paragraph.
    *
-   * @param array $row
+   * @param array<string, string> $row
    *   CSV row data.
    * @param string $parentTitle
    *   Parent title.
@@ -401,7 +432,7 @@ class CSVProcessorPara {
    *   Parent type.
    * @param string $parentEntityReferenceField
    *   Parent reference field.
-   * @param array $sectionParagraphs
+   * @param list<array{target_id: int|string|null, target_revision_id: int|string|null}> $sectionParagraphs
    *   Section paragraphs.
    * @param string $imageFolderRelativePath
    *   Image folder path.
@@ -445,6 +476,10 @@ class CSVProcessorPara {
    *   TRUE if valid.
    */
   private function isImageUrlValid(string $url, string $folder): bool {
+    if (!$this->fileManager->isInsideFolder($url)) {
+      return FALSE;
+    }
+
     $folder = rtrim($folder, '/') . '/';
     $file_uri = 'public://' . $folder . $url;
     $file_path = $this->fileSystem->realpath($file_uri);
@@ -462,10 +497,10 @@ class CSVProcessorPara {
   /**
    * Validates CSV headers.
    *
-   * @param array $header
+   * @param list<string> $header
    *   CSV headers.
    *
-   * @return array
+   * @return array{status: 'success'}|array{status: 'error', message: string}
    *   Validation result.
    */
   private function validateHeaders(array $header): array {
@@ -484,7 +519,7 @@ class CSVProcessorPara {
       $error_message .= 'Extra headers: ' . implode(', ', $extra_headers) . '.';
     }
 
-    $this->logger->error($error_message);
+    $this->logger->error('@message', ['@message' => $error_message]);
     return ['status' => 'error', 'message' => $error_message];
   }
 
@@ -495,26 +530,24 @@ class CSVProcessorPara {
    *   Error message.
    * @param int $processed
    *   Processed count.
-   * @param int $skipped
-   *   Skipped count.
-   * @param array $skippedRows
-   *   Skipped row numbers.
+   * @param array<int, \Stringable> $skipReasons
+   *   Why each row was skipped, keyed by row number.
    *
-   * @return array
+   * @return array{status: 'error', message: string, processed: int, skipped: int, skipped_rows: list<int>, skip_reasons: array<int, \Stringable>}
    *   Error result.
    */
   private function errorResult(
     string $message,
     int $processed = 0,
-    int $skipped = 0,
-    array $skippedRows = [],
+    array $skipReasons = [],
   ): array {
     return [
       'status' => 'error',
       'message' => $message,
       'processed' => $processed,
-      'skipped' => $skipped,
-      'skipped_rows' => $skippedRows,
+      'skipped' => count($skipReasons),
+      'skipped_rows' => array_keys($skipReasons),
+      'skip_reasons' => $skipReasons,
     ];
   }
 

@@ -1,0 +1,14 @@
+# Deprecations raised by contributed modules this project's tests install. They
+# are not this project's to fix; each pattern names the module, so our own
+# deprecations still fail the job. Remove a line when its module ships the fix.
+# The drupal.org CI template appends core's own ignore list to this file.
+# https://project.pages.drupalcode.org/gitlab_templates/jobs/phpunit/#deprecations
+
+# field_group
+%^field_group_module_implements_alter without a #\[LegacyModuleImplementsAlter\] attribute is deprecated%
+
+# paragraphs
+%^paragraphs_module_implements_alter without a #\[LegacyModuleImplementsAlter\] attribute is deprecated%
+
+# entity_reference_revisions
+%^Autoloading hooks in the file \(modules/contrib/entity_reference_revisions/%

@@ -17,6 +17,7 @@ services:
       - '@file_system'
       - '@logger.channel.pb_import_node'
       - '@pb_import_node.node_creator'
+      - '@pb_import.file_manager'
 
   Drupal\pb_import_node\Hook\PbImportNodeHooks:
     arguments:

@@ -48,6 +48,10 @@ class FileManager {
    *   The file ID or NULL if the file does not exist.
    */
   public function getFileId(string $imageFolderRelativePath, string $imageName): ?int {
+    if (!$this->isInsideFolder($imageName)) {
+      return NULL;
+    }
+
     $file_uri = 'public://' . trim($imageFolderRelativePath, '/') . '/' . $imageName;
     $real_path = $this->fileSystem->realpath($file_uri);
 
@@ -96,6 +100,21 @@ class FileManager {
       ]);
       return NULL;
     }
+  }
+
+  /**
+   * Checks that an image name stays inside the chosen image folder.
+   *
+   * Folders inside it are allowed, such as "2024/photo.jpg".
+   *
+   * @param string $filename
+   *   The file name, which may start with a folder.
+   *
+   * @return bool
+   *   FALSE if the name holds a ".." part, a backslash or a NUL character.
+   */
+  public function isInsideFolder(string $filename): bool {
+    return !str_contains($filename, '\\') && !str_contains($filename, "\0") && !in_array('..', explode('/', $filename), TRUE);
   }
 
   /**

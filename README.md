@@ -44,7 +44,8 @@ This module is ideal for:
   validation
 - **Taxonomy Integration**: Automatic term creation and assignment
 - **Image Handling**: Support for image fields with alt text and titles
-- **Security**: Path traversal prevention and input sanitization
+- **Limits**: Image paths stay inside the chosen image folder. Body HTML is
+  stored as Full HTML and is not filtered, so import only files you trust
 - **Error Handling**: Comprehensive logging and user-friendly error messages
 - **Type Safety**: Full PHP 8+ strict typing and Drupal 11.3+/12 compliance
 
@@ -54,6 +55,10 @@ This module is ideal for:
 - **Tabs**: Tabbed content containers
 
 ## Requirements
+
+### Text Format
+An enabled text format with the machine name `full_html` (the Standard profile
+creates it). Without it, imported body text does not show.
 
 ### Drupal Core
 - Drupal 11.3 or higher, or Drupal 12
@@ -67,13 +72,10 @@ This module is ideal for:
   branch of this module.
 
 ### Required Modules
-- **block**: Core content blocks
-- **field**: Field API
-- **file**: File management
-- **node**: Content types and nodes
-- **taxonomy**: Taxonomy terms and vocabularies
-- **entity_reference_revisions**: Paragraph reference support
-- **paragraphs**: Paragraph entities
+Drupal core: Block, Field, File, Filter, Image, Link, Node, Options, System,
+Taxonomy, Text, User and Views.
+
+Contributed: Entity Reference Revisions, Paragraphs and Paragraphs Bundles.
 
 ### Recommended Modules
 For paragraph imports, one or more of the following:
@@ -82,8 +84,7 @@ For paragraph imports, one or more of the following:
 - **paragraph_bundle_tabs**: Tabs paragraph type
 
 ### PHP Requirements
-- PHP 8.1 or higher
-- Extensions: `mbstring`, `gd` or `imagick` (for image processing)
+- The PHP version your Drupal core requires
 
 ## Installation
 
@@ -94,6 +95,10 @@ composer require drupal/pb_import
 ```
 
 ### Manual Installation
+
+The `drush` commands here need Drush 13. Without it, use Extend,
+`/update.php`, Configuration > Development > Performance and Reports > Recent
+log messages; the `drush ev` check needs Drush 13.
 
 1. Download the module from 
    [Drupal.org](https://www.drupal.org/project/pb_import)
@@ -121,6 +126,13 @@ drush en pb_import_para -y    # For paragraph imports
    ```bash
    drush ev "print_r(\Drupal::hasService('pb_import.file_manager'));"
    ```
+
+## Upgrading
+
+After updating the module, run `drush updatedb`, then `drush cr`. Give the
+"Import Paragraphs Bundles content" permission to the roles that should import
+paragraphs. Custom code that builds or extends the CSV processor classes must
+pass the file manager service to the constructor.
 
 ## Submodules
 
@@ -251,9 +263,16 @@ sites/default/files/
 
 ### Permissions
 
-The import screens are protected by their routes; the importer itself does not check any other permission while it runs (it creates content through the entity API, not as the current user).
+Each import page is protected by one permission. The importer checks no other
+permission while it runs.
+
 - `administer site configuration`: Register Uploaded Files and Import Nodes.
-- `administer content`: Import Paragraphs.
+- "Import Paragraphs Bundles content" (`import paragraphs bundles content`):
+  Import Paragraphs, at `/admin/content/paragraphs/pb-import-para`. Imported
+  text is stored in the Full HTML format, so give this permission to trusted
+  roles only. A role that has only this permission opens the page by its
+  address, because the menu entry above it needs
+  `administer site configuration`.
 
 Reviewing or editing what was imported is a separate matter: the Paragraphs List (in Paragraphs Bundles) needs `access paragraphs list`.
 
@@ -261,7 +280,7 @@ Reviewing or editing what was imported is a separate matter: the Paragraphs List
 
 ### Best Practices
 
-1. **Encoding**: UTF-8 without BOM
+1. **Encoding**: UTF-8, with or without a byte-order mark
 2. **Line Endings**: Unix (LF) or Windows (CRLF)
 3. **Delimiter**: Comma (`,`)
 4. **Quotes**: Double quotes for fields containing commas
@@ -270,9 +289,10 @@ Reviewing or editing what was imported is a separate matter: the Paragraphs List
 ### Field Guidelines
 
 **Images**
-- File names only (no paths): `image.jpg` ✅
+- A file name such as `image.jpg`, or a path inside the chosen image folder
+  such as `2024/image.jpg`
 - Supported formats: jpg, jpeg, png, gif, webp
-- Must exist in registered folder
+- Must exist in the chosen image folder
 
 **Tags**
 - Multiple tags: Use pipe separator `Tag1|Tag2|Tag3`
@@ -360,8 +380,8 @@ Leave image folder blank during import.
 ### Common Issues
 
 **Issue**: "File not found" errors during import
-- **Solution**: Ensure files are registered using the Register Uploaded Files
-  form before importing
+- **Solution**: Check that the file is in the image folder you entered on
+  the import page
 - **Check**: File names in CSV match exactly (case-sensitive)
 - **Verify**: Files exist at `sites/default/files/[your-path]/`
 
@@ -454,18 +474,24 @@ function mymodule_form_pb_import_node_form_alter(&$form, $form_state, $form_id) 
 
 ### Events
 
-Subscribe to entity creation events to react to imports:
+Imports save entities through the entity API, so Drupal's entity hooks run for
+imported content. For example, in `mymodule/src/Hook/ImportHooks.php`:
 
 ```php
-use Drupal\node\NodeInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+namespace Drupal\mymodule\Hook;
 
-class ImportSubscriber implements EventSubscriberInterface {
-  public function onNodeInsert(NodeInterface $node) {
+use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\node\NodeInterface;
+
+class ImportHooks {
+
+  #[Hook('node_insert')]
+  public function nodeInsert(NodeInterface $node): void {
     if ($node->bundle() === 'pb_import_node') {
-      // React to imported nodes
+      // Runs for every node of this type, imported or not.
     }
   }
+
 }
 ```
 
@@ -497,7 +523,7 @@ We welcome contributions! Please follow these guidelines:
 4. Update documentation
 
 ### Code Standards
-- PHP 8.1+ with strict typing
+- Strict typing
 - PSR-4 autoloading
 - Drupal 11.3+/12 API compliance
 - PHPStan level 6 or higher
@@ -541,7 +567,5 @@ more details.
 - [Issue Queue](https://www.drupal.org/project/issues/pb_import)
 - [Git Repository](https://git.drupalcode.org/project/pb_import)
 
-**Version**: 2.0.x-dev  
-**Last Updated**: 2026-08-03  
 **Drupal Compatibility**: 11.3+, 12.x  
 **Paragraphs Bundles Compatibility**: 2.x

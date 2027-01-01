@@ -3,7 +3,25 @@
 All notable changes to `pb_import` are recorded here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.0.2] — 2027-01-01
+
+### Added
+
+- Permission "Import Paragraphs Bundles content" (restricted) for the Import Paragraphs page. The page asked for a permission that did not exist, so only administrators could open it. Administrators keep access; no other role gets the permission by itself. Run `drush updatedb`.
+- After an import, both import pages list the skipped rows with their row number and the reason, up to 20; the site log has all of them.
+
+### Fixed
+
+- A CSV file saved as "CSV UTF-8" (with a byte-order mark) is accepted. It was refused with "Missing headers: csv_image_url. Extra headers: csv_image_url."
+- Rows with the wrong number of columns are counted as skipped, and every skipped row is reported by its own number. The numbers after such a row were too low. Blank lines are ignored.
+- An image that is not a jpg, jpeg, png, gif or webp file is no longer imported; its row is skipped and listed.
+- A row whose image name holds a NUL character is skipped and listed. It stopped the import half-way.
+- The `csv_image_url` column accepts images in the chosen image folder and its subfolders only; a row that points elsewhere is skipped and listed.
+- The help text under the CSV field of the Import Nodes page names the columns the import needs. Two of the names were wrong, so a file made from it was refused.
+
+### Changed
+
+- The CSV processor classes take the file manager service in their constructor. Update custom code that builds or extends them.
 
 ## [2.0.1] — 2026-11-27
 
